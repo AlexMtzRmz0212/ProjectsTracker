@@ -206,6 +206,7 @@ export default function WorkspaceView({
             onReorder={onPlanReorder}
             onRemove={onPlanRemove}
             onStop={onStop}
+            onOpen={onOpen}
             kidsOf={(r) => (r.kind === "project" ? byProject.get(r.ref) ?? [] : r.kind === "todo" ? (subsOf.get(r.ref) ?? []).map((x) => ({ todo: x, subs: [] })) : [])}
             tickOf={(r) => (r.kind === "todo" && todoOps && byId.get(r.ref) ? done(byId.get(r.ref)) : null)}
             open={expandedNext}
@@ -419,7 +420,7 @@ function PlanButton({ plan, name }) {
 }
 
 /** The plan: what to do next, in the order to do it. Drag a row's handle (or use the arrow keys on it) to reorder. */
-function NextUp({ rows, empty, onReorder, onRemove, onStop, kidsOf, tickOf, open, onFold, renderKid }) {
+function NextUp({ rows, empty, onReorder, onRemove, onStop, onOpen, kidsOf, tickOf, open, onFold, renderKid }) {
   const order = useReorder(rows.map((r) => r.planId), (ids) => onReorder?.(ids));
   return (
     <section className="mb-4">
@@ -473,7 +474,7 @@ function NextUp({ rows, empty, onReorder, onRemove, onStop, kidsOf, tickOf, open
                 </span>
                 <span className="min-w-0 flex-1 py-1.5 text-[14px]">
                   <NameLink name={r.name} onOpen={r.kind === "project" && onOpen ? () => onOpen(r.ref) : null} />
-                  {r.context &&<span className="ml-2 font-serif text-xs italic text-muted">{r.context}</span>}
+                  {r.context && <span className="ml-2 font-serif text-xs italic text-muted">{r.context}</span>}
                   {r.why && <span className="block break-words font-serif text-xs italic text-muted">{r.why}</span>}
                 </span>
                 <button
