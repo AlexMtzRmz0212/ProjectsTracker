@@ -233,6 +233,7 @@ class TimerStart(BaseModel):
 class OpenItemCreate(BaseModel):
     project_id: Optional[str] = None
     todo_id: Optional[str] = None
+    label: Annotated[str, StringConstraints(strip_whitespace=True, max_length=120)] = ""  # a chore: only this
     start: Optional[UTCDateTime] = None  # none: now
     note: Annotated[str, Field(max_length=280)] = ""
 
@@ -240,6 +241,7 @@ class OpenItemCreate(BaseModel):
 class OpenItemUpdate(BaseModel):
     project_id: Optional[str] = None
     todo_id: Optional[str] = None
+    label: Optional[Annotated[str, StringConstraints(strip_whitespace=True, max_length=120)]] = None
     start: Optional[UTCDateTime] = None
     note: Optional[Annotated[str, Field(max_length=280)]] = None
 
@@ -254,6 +256,7 @@ class OpenItemOut(BaseModel):
     id: str
     project_id: Optional[str] = None
     todo_id: Optional[str] = None
+    label: str = ""
     start: UTCDateTime
     note: str
 

@@ -47,7 +47,7 @@ function save(key, value) {
  * `hidden` keeps the widget away while the full screen is up; a floating window is left alone.
  */
 export default function MiniPlayer({ pip, hidden = false, onClose, ...rest }) {
-  const clockFace = <MiniClock {...rest} />;
+  const clockFace = <MiniClock {...rest} onPutAway={onClose} />;
   if (pip) return createPortal(<div className="h-dvh overflow-hidden bg-bg text-text">{clockFace}</div>, pip.document.body);
   if (hidden) return null;
   return <Floating onClose={onClose}>{clockFace}</Floating>;
@@ -105,6 +105,21 @@ function MiniClock(props) {
     doc.addEventListener("keydown", onKey);
     return () => doc.removeEventListener("keydown", onKey);
   }, [canSearch]);
+
+  // Alt+M puts the clock away. The page's own listener (Tracker) never hears keys pressed in the floating
+  // window, so it is listened for here, in the window's own document.
+  const { onPutAway } = props;
+  useEffect(() => {
+    const doc = ref.current?.ownerDocument;
+    if (!onPutAway || !doc || doc === document) return;
+    const onKey = (e) => {
+      if (!e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || e.code !== "KeyM") return;
+      e.preventDefault();
+      onPutAway();
+    };
+    doc.addEventListener("keydown", onKey);
+    return () => doc.removeEventListener("keydown", onKey);
+  }, [onPutAway]);
 
   return (
     <div

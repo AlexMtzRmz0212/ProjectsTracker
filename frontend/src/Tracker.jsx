@@ -194,11 +194,11 @@ export default function Tracker({ api, demo = false, user, onSignOut, signOutLab
     [tasks]
   );
   const openTaskSubjects = useMemo(() => taskSubjects.filter((x) => !x.done), [taskSubjects]);
-  // Chores: time logged with only a label. Each label seen in the sessions is a subject of its own, so the
-  // calendar, day panel and stats name and color it like a project. Not a place to start a timer or open a card.
+  // Chores: time logged with only a label. Each label seen in the sessions (or left open) is a subject of its own,
+  // so the calendar, day panel and stats name and color it like a project. Not a place to start a timer or open a card.
   const choreSubjects = useMemo(() => {
     const byKey = new Map();
-    for (const s of t.sessions) {
+    for (const s of [...t.sessions, ...t.openItems]) {
       if (isChoreKey(s.project_id) && !byKey.has(s.project_id)) {
         byKey.set(s.project_id, {
           id: s.project_id, kind: "chore", name: s.label, color: CHORE_INK, icon: CHORE_ICON,
@@ -207,7 +207,7 @@ export default function Tracker({ api, demo = false, user, onSignOut, signOutLab
       }
     }
     return [...byKey.values()].sort((a, b) => a.name.localeCompare(b.name));
-  }, [t.sessions]);
+  }, [t.sessions, t.openItems]);
   const projectsById = useMemo(
     () => new Map([...projects, ...taskSubjects, ...choreSubjects].map((p) => [p.id, p])),
     [projects, taskSubjects, choreSubjects]
@@ -459,8 +459,9 @@ export default function Tracker({ api, demo = false, user, onSignOut, signOutLab
       if (!searchOpen && document.querySelector('[role="dialog"]')) return;
       e.preventDefault();
       if (searchOpen) return document.getElementById("project-search")?.select();
-      // Where the tab has a search of its own (the Tasks filter, the Workspace's), the shortcut goes there
-      const own = document.getElementById({ tasks: "task-filter", workspace: "workspace-search" }[tab]);
+      // Where the tab has a search of its own (the Workspace's), the shortcut goes there; the Tasks tab opens the
+      // find like the rest, so a project can be found and shown in the side peek
+      const own = document.getElementById({ workspace: "workspace-search" }[tab]);
       if (own) {
         own.focus();
         own.select();
@@ -469,6 +470,21 @@ export default function Tracker({ api, demo = false, user, onSignOut, signOutLab
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
   }, [demo, searchOpen, tab]);
+
+  // Alt+M opens the mini clock, or puts it away when it is out (inside its floating window the clock listens too,
+  // see MiniPlayer). Left alone while a dialog is open.
+  useEffect(() => {
+    if (demo) return;
+    const onKey = (e) => {
+      if (!e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || e.code !== "KeyM") return;
+      if (document.querySelector('[role="dialog"]')) return;
+      e.preventDefault();
+      if (mini.open) mini.close();
+      else mini.show();
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [demo, mini.open, mini.close, mini.show]);
 
   // Ctrl+Tab and Ctrl+Shift+Tab go to the next and previous tab, in the order they are arranged, and wrap around.
   // Browsers keep Ctrl+Tab for their own tabs, so it only reaches the page in an installed app window; Alt+←/→

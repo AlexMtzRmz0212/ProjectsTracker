@@ -76,13 +76,13 @@ export default function SessionModal({
   const visible = useMemo(() => matchProjects(projects, query), [projects, query]);
   // Typed, it finds open to-dos by name too: picking one files the time under what it belongs to
   const todoHits = useMemo(() => (q ? matchProjects(todos, query).slice(0, 8) : []), [todos, query, q]);
-  // ...and the chores logged before. An open item has to be on a project or task, so it gets no chores.
+  // ...and the chores logged before (a chore can be left open too)
   const choreHits = useMemo(
-    () => (q && !open ? matchProjects(chores.filter((c) => !projects.some((p) => p.id === c.id)), query).slice(0, 8) : []),
-    [chores, projects, query, q, open]
+    () => (q ? matchProjects(chores.filter((c) => !projects.some((p) => p.id === c.id)), query).slice(0, 8) : []),
+    [chores, projects, query, q]
   );
   const exactHit = q ? [...visible, ...choreHits].find((x) => x.name.toLowerCase() === q.toLowerCase()) : null;
-  const newChore = q && !open && !exactHit && choreKey(q.slice(0, 120)) !== pid ? choreKey(q.slice(0, 120)) : null;
+  const newChore = q && !exactHit && choreKey(q.slice(0, 120)) !== pid ? choreKey(q.slice(0, 120)) : null;
   const firstHit = exactHit?.id ?? visible[0]?.id ?? choreHits[0]?.id ?? todoHits[0]?.subjectId ?? newChore;
   useEffect(() => {
     const onKey = (e) => {
@@ -101,9 +101,9 @@ export default function SessionModal({
       { id: pid, kind: "chore", name: choreLabelOf(pid), color: CHORE_INK, icon: CHORE_ICON }
     : null;
   const project = projects.find((p) => p.id === pid) ?? chosenChore ?? undefined;
-  // Nothing typed: the chosen one and the suggested ones (an open item has no chores); typed: every match
+  // Nothing typed: the chosen one and the suggested ones; typed: every match
   const byId = new Map([...chores, ...projects].map((p) => [p.id, p]));
-  const offered = [project, ...suggested.map((id) => byId.get(id))].filter((p, i, all) => p && !(open && p.kind === "chore") && all.findIndex((x) => x?.id === p.id) === i);
+  const offered = [project, ...suggested.map((id) => byId.get(id))].filter((p, i, all) => p && all.findIndex((x) => x?.id === p.id) === i);
   const chips = q
     ? [
         ...(chosenChore && !projects.some((p) => p.id === pid) ? [chosenChore] : []),
@@ -113,7 +113,7 @@ export default function SessionModal({
     : offered;
   const hidden = q ? 0 : Math.max(0, projects.length - offered.filter((p) => p.kind !== "chore").length);
 
-  const canOpen = Boolean(onSaveOpen) && !session && !chosenChore; // a session already logged stays a session; a chore can't be left open
+  const canOpen = Boolean(onSaveOpen) && !session; // a session already logged stays a session
   const color = project?.color ?? "var(--accent-2)";
   const minutes = Math.round((end - start) / MINUTE);
   const crossesMidnight = dayKey(start) !== dayKey(end);
@@ -247,7 +247,7 @@ export default function SessionModal({
                 if (firstHit) setPid(firstHit);
               }}
               aria-label={__("Search projects and tasks, or name a chore")}
-              placeholder={open ? __("Search (Ctrl+F), Enter picks the first") : __("Search (Ctrl+F), or type a chore")}
+              placeholder={__("Search (Ctrl+F), or type a chore")}
               autoComplete="off"
               spellCheck={false}
               className="h-9 min-w-0 flex-1 bg-transparent text-[13px] outline-none placeholder:text-faint"
@@ -277,7 +277,7 @@ export default function SessionModal({
             })}
             {projects.length === 0 && <p className="text-[13px] text-muted">{__("No open projects or tasks.")}</p>}
             {/* A chore is time with no project: always one tap away, named in the search above */}
-            {!q && !open && (
+            {!q && (
               <button
                 type="button"
                 onClick={() => searchRef.current?.focus()}

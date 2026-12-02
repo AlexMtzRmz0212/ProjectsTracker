@@ -203,8 +203,8 @@ export default function PomodoroScreen({
                 variant="outline"
                 onClick={onMiniPlayer}
                 className="w-9 px-0"
-                aria-label={__("Open the mini clock")}
-                title={__("Open the mini clock")}
+                aria-label={searchHint ? `${__("Open the mini clock")} (Alt M)` : __("Open the mini clock")}
+                title={searchHint ? `${__("Open the mini clock")} (Alt M)` : __("Open the mini clock")}
               >
                 <PictureInPicture2 size={16} />
               </Button>

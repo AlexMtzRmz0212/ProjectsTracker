@@ -162,7 +162,8 @@ class Session(Base):
 class OpenItem(Base):
     """Something started and left open to be closed later: a long piece of work on a project or a
     task that runs alongside the timer (and may run for days). It isn't a session until it is
-    closed; closing it makes one from `start` to the moment it was closed."""
+    closed; closing it makes one from `start` to the moment it was closed. It can also be a chore:
+    no project or task, only a free-text `label` (like a session's)."""
 
     __tablename__ = "open_items"
 
@@ -176,6 +177,7 @@ class OpenItem(Base):
     )
     start: Mapped[datetime] = mapped_column(DateTime)
     note: Mapped[str] = mapped_column(String(280), default="")
+    label: Mapped[str] = mapped_column(String(120), default="", server_default="")
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
 
 

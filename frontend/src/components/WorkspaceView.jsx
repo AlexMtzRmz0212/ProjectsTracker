@@ -244,6 +244,7 @@ export default function WorkspaceView({
                   key={p.id}
                   icon={<Icon size={14} style={{ color: inkText(p.color) }} aria-hidden="true" />}
                   name={p.name}
+                  onOpenName={onOpen ? () => onOpen(p.id) : null}
                   meta={count > 0 ? _n(count, "{n} open", "{n} open") : null}
                   running={running}
                   plan={planFor("project", p.id)}
@@ -265,6 +266,7 @@ export default function WorkspaceView({
                   key={p.id}
                   icon={<Icon size={14} style={{ color: TASK_INK }} aria-hidden="true" />}
                   name={p.name}
+                  onOpenName={onOpen ? () => onOpen(p.id) : null}
                   meta={nodes.length > 0 ? _n(nodes.length, "{n} sub-task", "{n} sub-tasks") : null}
                   running={running}
                   plan={planFor("todo", p.todoId)}
@@ -333,7 +335,7 @@ function Group({ title, icon: Icon, rows, order, children }) {
  * it is open), a tick to finish it (`tick` is { label, onTick }), what it is, the plan button and its action. `depth`
  * indents the rows under a parent.
  */
-function Row({ icon, name, meta, running = false, action, plan = null, fold = null, tick = null, depth = 0, children = null }) {
+function Row({ icon, name, meta, running = false, action, plan = null, fold = null, tick = null, depth = 0, onOpenName = null, children = null }) {
   const Action = action.icon;
   return (
     <li>
@@ -366,7 +368,7 @@ function Row({ icon, name, meta, running = false, action, plan = null, fold = nu
         )}
         {icon && <span className="grid size-5 shrink-0 place-items-center">{icon}</span>}
         <span className="min-w-0 flex-1 py-1.5 text-[14px]">
-          <span className="break-words">{name}</span>
+          <NameLink name={name} onOpen={onOpenName} />
           {meta && <span className="ml-2 font-serif text-xs italic text-muted">{meta}</span>}
         </span>
         {plan && <PlanButton plan={plan} name={name} />}
@@ -382,6 +384,20 @@ function Row({ icon, name, meta, running = false, action, plan = null, fold = nu
       </div>
       {fold && !fold.folded && children && <ul>{children}</ul>}
     </li>
+  );
+}
+
+/** A row's name; with `onOpen` it is a button that shows the project or task in the side peek. */
+function NameLink({ name, onOpen }) {
+  if (!onOpen) return <span className="break-words">{name}</span>;
+  return (
+    <button
+      onClick={onOpen}
+      title={__("Open details")}
+      className="break-words text-left underline-offset-2 transition-colors hover:underline focus-visible:underline"
+    >
+      {name}
+    </button>
   );
 }
 
@@ -456,8 +472,8 @@ function NextUp({ rows, empty, onReorder, onRemove, onStop, kidsOf, tickOf, open
                   <Icon size={14} style={r.color ? { color: inkText(r.color) } : undefined} className={r.color ? "" : "text-muted"} aria-hidden="true" />
                 </span>
                 <span className="min-w-0 flex-1 py-1.5 text-[14px]">
-                  <span className="break-words">{r.name}</span>
-                  {r.context && <span className="ml-2 font-serif text-xs italic text-muted">{r.context}</span>}
+                  <NameLink name={r.name} onOpen={r.kind === "project" && onOpen ? () => onOpen(r.ref) : null} />
+                  {r.context &&<span className="ml-2 font-serif text-xs italic text-muted">{r.context}</span>}
                   {r.why && <span className="block break-words font-serif text-xs italic text-muted">{r.why}</span>}
                 </span>
                 <button

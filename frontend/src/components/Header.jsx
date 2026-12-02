@@ -33,6 +33,7 @@ export default function Header({
             onExpand={onExpand}
             onMini={onMini}
             miniOpen={miniOpen}
+            miniHint={searchHint ? "Alt M" : undefined}
           />
         </div>
 
@@ -168,13 +169,13 @@ function ChipButton({ edge, onClick, label, text, className = "", children }) {
 
 /** The pomodoro, always there, and next to it the project timer while one runs (or is paused for the break). */
 function NowTracking({
-  project, elapsed, heldProject, heldSeconds, pomodoro, pomodorosToday, focusChoices, onStop, onStopFocus, onExpand, onMini, miniOpen,
+  project, elapsed, heldProject, heldSeconds, pomodoro, pomodorosToday, focusChoices, onStop, onStopFocus, onExpand, onMini, miniOpen, miniHint,
 }) {
   return (
     <div className="flex min-w-0 items-center gap-2">
       {/* The settings' top peek hangs its tab from the top edge right above this */}
       <div data-pomodoro-anchor className="flex shrink-0">
-        <PomodoroChip pomodoro={pomodoro} doneToday={pomodorosToday} focusChoices={focusChoices} onStopFocus={onStopFocus} projectRunning={Boolean(project)} onExpand={onExpand} onMini={onMini} miniOpen={miniOpen} />
+        <PomodoroChip pomodoro={pomodoro} doneToday={pomodorosToday} focusChoices={focusChoices} onStopFocus={onStopFocus} projectRunning={Boolean(project)} onExpand={onExpand} onMini={onMini} miniOpen={miniOpen} miniHint={miniHint} />
       </div>
       {project ? (
         <ProjectChip project={project} elapsed={elapsed} onStop={onStop} />
@@ -226,10 +227,10 @@ function ProjectChip({ project, elapsed, onStop }) {
 }
 
 /** The pomodoro's own countdown: idle and ready to start, focusing (or paused), or on a break. */
-function PomodoroChip({ pomodoro, doneToday, focusChoices, onStopFocus, projectRunning, onExpand, onMini, miniOpen }) {
+function PomodoroChip({ pomodoro, doneToday, focusChoices, onStopFocus, projectRunning, onExpand, onMini, miniOpen, miniHint }) {
   const { phase } = pomodoro;
   if (phase === "breakWait" || phase === "break" || phase === "breakPaused" || phase === "ready") {
-    return <BreakChip pomodoro={pomodoro} onExpand={onExpand} onMini={onMini} miniOpen={miniOpen} />;
+    return <BreakChip pomodoro={pomodoro} onExpand={onExpand} onMini={onMini} miniOpen={miniOpen} miniHint={miniHint} />;
   }
   const focus = phase === "focus";
   const paused = phase === "focusPaused";
@@ -314,7 +315,7 @@ function PomodoroChip({ pomodoro, doneToday, focusChoices, onStopFocus, projectR
           <Square size={10} fill="currentColor" />
         </ChipButton>
       )}
-      <MiniButton edge={edge} onMini={onMini} open={miniOpen} />
+      <MiniButton edge={edge} onMini={onMini} open={miniOpen} hint={miniHint} />
       <ExpandButton edge={edge} onExpand={onExpand} />
       {(focus || paused) && <Progress value={pomodoro.focusProgress} color={focus ? "var(--accent)" : "var(--muted)"} />}
     </div>
@@ -322,7 +323,7 @@ function PomodoroChip({ pomodoro, doneToday, focusChoices, onStopFocus, projectR
 }
 
 /** The rest between focus periods: waiting to be started, counting down (or paused), then waiting to be asked back. */
-function BreakChip({ pomodoro, onExpand, onMini, miniOpen }) {
+function BreakChip({ pomodoro, onExpand, onMini, miniOpen, miniHint }) {
   const { phase } = pomodoro;
   const waiting = phase === "breakWait";
   const paused = phase === "breakPaused";
@@ -378,7 +379,7 @@ function BreakChip({ pomodoro, onExpand, onMini, miniOpen }) {
       <ChipButton edge={edge} onClick={pomodoro.dismiss} label={__("Stop the break")}>
         <Square size={10} fill="currentColor" />
       </ChipButton>
-      <MiniButton edge={edge} onMini={onMini} open={miniOpen} />
+      <MiniButton edge={edge} onMini={onMini} open={miniOpen} hint={miniHint} />
       <ExpandButton edge={edge} onExpand={onExpand} />
       {(phase === "break" || paused) && <Progress value={pomodoro.breakProgress} color={edge} />}
     </div>
@@ -386,10 +387,11 @@ function BreakChip({ pomodoro, onExpand, onMini, miniOpen }) {
 }
 
 /** Opens the mini clock (a small floating window), or puts it away again while it is out. At every width. */
-function MiniButton({ edge, onMini, open }) {
+function MiniButton({ edge, onMini, open, hint }) {
   if (!onMini) return null;
+  const label = open ? __("Close the mini clock") : __("Mini clock");
   return (
-    <ChipButton edge={edge} onClick={onMini} label={open ? __("Close the mini clock") : __("Mini clock")}>
+    <ChipButton edge={edge} onClick={onMini} label={hint ? `${label} (${hint})` : label}>
       <PictureInPicture2 size={14} className={open ? "text-accent" : ""} />
     </ChipButton>
   );

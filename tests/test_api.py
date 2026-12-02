@@ -975,6 +975,28 @@ def test_open_items_run_alongside_the_timer_and_close_into_sessions(client):
     assert client.get("/api/open-items").json() == []
 
 
+def test_a_chore_can_be_left_open_and_closes_into_a_chore_session(client):
+    project = make_project(client)
+    started = iso(now() - timedelta(hours=2))
+    item = client.post("/api/open-items", json={"label": "  Laundry ", "start": started}).json()
+    assert item["label"] == "Laundry" and item["project_id"] is None and item["todo_id"] is None
+    assert [i["label"] for i in client.get("/api/open-items").json()] == ["Laundry"]
+
+    # It can move onto a project, and back to a chore
+    moved = client.patch(f"/api/open-items/{item['id']}", json={"project_id": project["id"], "label": ""}).json()
+    assert moved["project_id"] == project["id"] and moved["label"] == ""
+    back = client.patch(f"/api/open-items/{item['id']}", json={"project_id": None, "label": "Dishes"}).json()
+    assert back["project_id"] is None and back["label"] == "Dishes"
+
+    session = client.post(f"/api/open-items/{item['id']}/close", json={}).json()
+    assert session["label"] == "Dishes" and session["project_id"] is None and session["end"] is not None
+    assert client.get("/api/open-items").json() == []
+
+    # A label does not stand in for a project: a project keeps no label
+    on_project = client.post("/api/open-items", json={"project_id": project["id"], "label": "Ignored"}).json()
+    assert on_project["label"] == ""
+
+
 def test_open_item_validation(client):
     project = make_project(client)
     assert client.post("/api/open-items", json={}).status_code == 422

@@ -668,11 +668,12 @@ def list_open_items(user: User = Depends(auth.current_user), db: DbSession = Dep
 
 @api.post("/open-items", response_model=schemas.OpenItemOut, status_code=status.HTTP_201_CREATED)
 def create_open_item(body: schemas.OpenItemCreate, user: User = Depends(auth.current_user), db: DbSession = Depends(get_db)):
-    """Start something to close later. Any number can be open, alongside the timer."""
-    project_id, todo_id = _subject(db, user, body.project_id, body.todo_id)
+    """Start something to close later. Any number can be open, alongside the timer. A chore (only a label,
+    no project or task) can be left open too."""
+    project_id, todo_id, label = _session_subject(db, user, body.project_id, body.todo_id, body.label)
     start = body.start or utcnow()
     _validate_open_start(start)
-    item = OpenItem(user_id=user.id, project_id=project_id, todo_id=todo_id, start=start, note=body.note)
+    item = OpenItem(user_id=user.id, project_id=project_id, todo_id=todo_id, label=label, start=start, note=body.note)
     db.add(item)
     db.commit()
     db.refresh(item)
@@ -685,9 +686,13 @@ def update_open_item(
 ):
     item = _get_open_item(db, user, item_id)
     changes = body.model_dump(exclude_unset=True)
-    if "project_id" in changes or "todo_id" in changes:
-        changes["project_id"], changes["todo_id"] = _subject(
-            db, user, changes.get("project_id", item.project_id), changes.get("todo_id", item.todo_id)
+    if "project_id" in changes or "todo_id" in changes or "label" in changes:
+        changes["project_id"], changes["todo_id"], changes["label"] = _session_subject(
+            db,
+            user,
+            changes.get("project_id", item.project_id),
+            changes.get("todo_id", item.todo_id),
+            changes.get("label", item.label),
         )
     if changes.get("start") is not None:
         _validate_open_start(changes["start"])
@@ -708,7 +713,8 @@ def close_open_item(
     end = body.end or utcnow()
     _validate_span(item.start, end)
     session = Session(
-        user_id=user.id, project_id=item.project_id, todo_id=item.todo_id, start=item.start, end=end, note=item.note
+        user_id=user.id, project_id=item.project_id, todo_id=item.todo_id, label=item.label, start=item.start, end=end,
+        note=item.note,
     )
     db.add(session)
     db.delete(item)

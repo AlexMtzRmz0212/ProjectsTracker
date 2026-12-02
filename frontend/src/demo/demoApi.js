@@ -561,18 +561,20 @@ export function createDemoApi() {
 
     listOpenItems: async () => openItems.map((x) => ({ ...x })),
     createOpenItem: async (data) => {
-      subject(data.project_id);
+      if (!data.project_id?.startsWith("chore:")) subject(data.project_id);
       const start = data.start ?? new Date();
       checkOpenStart(start);
-      const created = { id: `demo-o${seq++}`, project_id: data.project_id, start, note: data.note ?? "" };
+      const label = data.project_id?.startsWith("chore:") ? data.project_id.slice(6) : "";
+      const created = { id: `demo-o${seq++}`, project_id: data.project_id, label, start, note: data.note ?? "" };
       openItems = [...openItems, created].sort((a, b) => a.start - b.start);
       return { ...created };
     },
     updateOpenItem: async (id, data) => {
       const current = openItem(id);
-      if ("project_id" in data) subject(data.project_id);
+      const label = data.project_id?.startsWith("chore:") ? data.project_id.slice(6) : "";
+      if ("project_id" in data && !label) subject(data.project_id);
       if (data.start) checkOpenStart(data.start);
-      const next = { ...current, ...Object.fromEntries(Object.entries(data).filter(([, v]) => v !== undefined)) };
+      const next = { ...current, ...Object.fromEntries(Object.entries(data).filter(([, v]) => v !== undefined)), ...("project_id" in data ? { label } : {}) };
       openItems = openItems.map((x) => (x.id === id ? next : x));
       return { ...next };
     },
@@ -580,7 +582,7 @@ export function createDemoApi() {
       const item = openItem(id);
       const closedAt = end ?? new Date();
       checkSpan(item.start, closedAt);
-      const created = { id: newId(), project_id: item.project_id, start: item.start, end: closedAt, note: item.note };
+      const created = { id: newId(), project_id: item.project_id, label: item.label ?? "", start: item.start, end: closedAt, note: item.note };
       sessions = [...sessions, created].sort((a, b) => a.start - b.start);
       openItems = openItems.filter((x) => x.id !== id);
       return { ...created };

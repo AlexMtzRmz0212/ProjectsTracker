@@ -119,8 +119,11 @@ export function parseSession(s) {
   return { ...s, project_id: chore ?? subjectOf(s), start: new Date(s.start), end: s.end ? new Date(s.end) : null };
 }
 
-/** An open item: like a session that hasn't ended. */
-export const parseOpenItem = (item) => ({ ...item, project_id: subjectOf(item), start: new Date(item.start) });
+/** An open item: like a session that hasn't ended (and, like one, it can be a chore: its key in `project_id`). */
+export const parseOpenItem = (item) => {
+  const chore = !item.project_id && !item.todo_id && item.label ? choreKey(item.label) : null;
+  return { ...item, project_id: chore ?? subjectOf(item), start: new Date(item.start) };
+};
 
 /** A pomodoro: dates parsed, and, like a session, what it was for as a subject id in `project_id` (a project,
  *  or a task's key; null when it only has a label, or nothing). `todo_id` stays as the server sends it. */
@@ -184,8 +187,8 @@ export const api = {
   mergePomodoroLabels: (labels, into) => fetchApi("/pomodoros/merge-labels", json("POST", { labels, into })),
 
   listOpenItems: async () => (await fetchApi("/open-items")).map(parseOpenItem),
-  createOpenItem: async (data) => parseOpenItem(await fetchApi("/open-items", json("POST", serialize(data)))),
-  updateOpenItem: async (id, data) => parseOpenItem(await fetchApi(`/open-items/${id}`, json("PATCH", serialize(data)))),
+  createOpenItem: async (data) => parseOpenItem(await fetchApi("/open-items", json("POST", serializeSession(data)))),
+  updateOpenItem: async (id, data) => parseOpenItem(await fetchApi(`/open-items/${id}`, json("PATCH", serializeSession(data)))),
   /** Close it at `end` (now if left out); it comes back as the session it became. */
   closeOpenItem: async (id, { end } = {}) =>
     parseSession(await fetchApi(`/open-items/${id}/close`, json("POST", serialize({ end })))),

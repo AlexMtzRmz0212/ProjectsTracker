@@ -43,6 +43,7 @@ def init_db(engine: Engine) -> None:
     _add_status_columns(engine)
     _add_pomodoro_columns(engine)
     _add_session_columns(engine)
+    _add_open_item_columns(engine)
     _add_user_columns(engine)
     _add_plan_columns(engine)
     # Tasks of their own are to-dos with no project, and their time is sessions with no project
@@ -237,6 +238,14 @@ def _add_session_columns(engine: Engine) -> None:
             conn.execute(text("ALTER TABLE sessions ADD COLUMN todo_id VARCHAR REFERENCES todos(id) ON DELETE SET NULL"))
         if "label" not in columns:
             conn.execute(text("ALTER TABLE sessions ADD COLUMN label VARCHAR(120) NOT NULL DEFAULT ''"))
+
+
+def _add_open_item_columns(engine: Engine) -> None:
+    """Open items made before chores could be left open have no label."""
+    columns = {c["name"] for c in inspect(engine).get_columns("open_items")}
+    if "label" not in columns:
+        with engine.begin() as conn:
+            conn.execute(text("ALTER TABLE open_items ADD COLUMN label VARCHAR(120) NOT NULL DEFAULT ''"))
 
 
 def _make_nullable(engine: Engine, table: Table, column: str) -> None:
