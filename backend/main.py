@@ -17,8 +17,9 @@ from fastapi import APIRouter, Depends, FastAPI, HTTPException, Response, status
 from sqlalchemy import func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session as DbSession, selectinload
+from starlette.routing import Route
 
-from . import auth, habits as habits_sync, schemas
+from . import auth, habits as habits_sync, mcp_http, oauth, schemas
 from .bootstrap import init_db
 from .database import engine, get_db
 from .models import (
@@ -1122,3 +1123,6 @@ app.include_router(public)
 app.include_router(auth.router)
 app.include_router(auth.admin_router)
 app.include_router(api)
+# Claude's way in: its own sign-in, and the MCP endpoint itself
+app.include_router(oauth.router)
+app.router.routes.append(Route(oauth.MCP_PATH, endpoint=mcp_http.McpEndpoint()))

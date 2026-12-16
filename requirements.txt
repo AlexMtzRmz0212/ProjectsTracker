@@ -6,3 +6,8 @@ uvicorn[standard]==0.34.0
 psycopg2-binary==2.9.10
 google-api-python-client>=2.140
 google-auth>=2.34
+# The MCP endpoint Claude connects to (backend/mcp_*.py, oauth.py)
+mcp==1.12.4
+httpx==0.28.1
+python-multipart==0.0.34
+tzdata>=2025.2

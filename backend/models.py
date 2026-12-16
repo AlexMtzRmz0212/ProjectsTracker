@@ -52,6 +52,22 @@ class Invite(Base):
     used_by: Mapped[Optional[str]] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
 
 
+class OAuthGrant(Base):
+    """A one-time code or a refresh token given to a connected AI app (see oauth.py). Only its hash is stored."""
+
+    __tablename__ = "oauth_grants"
+
+    token_hash: Mapped[str] = mapped_column(String(64), primary_key=True)
+    kind: Mapped[str] = mapped_column(String(8))  # code | refresh
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    token_version: Mapped[int] = mapped_column(Integer)  # the user's when it was given: a password change voids it
+    client_hash: Mapped[str] = mapped_column(String(64))
+    redirect_uri: Mapped[str] = mapped_column(String(300), default="")  # codes only
+    challenge: Mapped[str] = mapped_column(String(128), default="")  # codes only: the PKCE challenge
+    tz: Mapped[str] = mapped_column(String(64), default="UTC")  # the person's time zone, from the browser
+    expires_at: Mapped[datetime] = mapped_column(DateTime)
+
+
 class Status(Base):
     """Where a project stands (Idea, Active, On hold, Done, ...). Every project has one.
     `is_done` marks the statuses that mean "finished": no timer, tucked away at the bottom.

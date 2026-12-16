@@ -130,6 +130,26 @@ Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -match 'spawn_main
 Stop-Process -Id <ProcessId of the old one>
 ```
 
+## Use it from Claude (MCP)
+
+The deployed site is also an MCP server, so Claude on the web, the desktop or a phone can answer "plan my day",
+"what did I work on this week?" or "start the timer on X".
+
+1. In [Claude's connector settings](https://claude.ai/customize/connectors), add a custom connector with the URL
+   `https://<your site>/api/mcp`.
+2. Press **Connect**, sign in with your tracker email and password, and allow it.
+
+It can read your projects, to-dos, habits, plan and time log; add, rename and tick to-dos; start and stop the
+timer; log an in-app habit; and arrange "Next up". It has no delete tools: the only thing it can take away is an
+entry on "Next up". What it reads is sent to Claude.
+
+**How it is protected.** Each account connects for itself and reaches only its own data. Only Claude
+(claude.ai, or Claude Code on your own computer) can be connected. Access tokens last an hour, and **changing your
+password disconnects everything**. It needs `SESSION_SECRET`, like the rest of sign-in.
+
+The code is `backend/oauth.py` (sign-in), `backend/mcp_http.py` (the endpoint) and `backend/mcp_tools.py` (the
+tools). `vercel.json` sends `/.well-known/oauth-*` to the API so Claude can find the sign-in.
+
 ## Tests
 
 ```bash
