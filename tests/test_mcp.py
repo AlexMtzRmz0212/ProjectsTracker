@@ -4,6 +4,7 @@ import asyncio
 import base64
 import hashlib
 import json
+from datetime import datetime, timedelta, timezone
 from urllib.parse import parse_qs, urlsplit
 
 import pytest
@@ -178,6 +179,14 @@ def test_the_tools_read_and_act(claude):
     after = call(claude, token, "get_overview")
     assert after["tasks"] == [] and [p["id"] for p in after["plan"]] == [project]
     assert call(claude, token, "get_time_log")["sessions"] == []
+
+    day = datetime.now(timezone.utc).date() - timedelta(days=1)
+    logged = call(claude, token, "log_session", id=project, start=f"{day}T16:40:00Z", end=f"{day}T17:40:00Z", note="Applied")
+    assert logged.startswith("Logged 60 minutes")
+    [row] = call(claude, token, "get_time_log", days=3)["sessions"]
+    assert row["name"] == "Site" and row["minutes"] == 60 and row["note"] == "Applied"
+    refused = rpc(claude, token, "tools/call", {"name": "log_session", "arguments": {"id": project, "start": f"{day}T17:00:00Z", "end": f"{day}T16:00:00Z"}})
+    assert refused.json()["result"]["isError"]
 
 
 def test_each_person_reaches_only_their_own(claude, make_user):

@@ -261,6 +261,25 @@ def stop_timer() -> str:
 
 
 @mcp.tool(annotations=CHANGES)
+def log_session(id: str, start: str, end: str, note: str = "") -> str:
+    """Log a past work session on a project ("project:…") or a to-do or task ("todo:…"), saved as if the timer had
+    run. `start` and `end` are ISO 8601 times (e.g. "2026-12-17T16:40"); with no UTC offset they are the user's
+    local time. The end can't be in the future. Check get_time_log first to avoid logging the same time twice."""
+    tracker = current.get()
+    kind, key = _split(id, "project", "todo")
+
+    def utc(text: str) -> str:
+        at = _when(text)
+        return (at if at.tzinfo else at.replace(tzinfo=tracker.tz)).astimezone(timezone.utc).isoformat()
+
+    session = tracker.request(
+        "POST", "/sessions", json={f"{kind}_id": key, "start": utc(start), "end": utc(end), "note": note}
+    )
+    minutes = round((_when(session["end"]) - _when(session["start"])).total_seconds() / 60)
+    return f"Logged {minutes} minutes, {tracker.local(session['start'])} to {tracker.local(session['end'])}"
+
+
+@mcp.tool(annotations=CHANGES)
 def log_habit(
     habit_id: str,
     status: Literal["yes", "no", "skip", "value", "unknown"],
