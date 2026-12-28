@@ -6,12 +6,15 @@ import hashlib
 import json
 from datetime import datetime, timedelta, timezone
 from urllib.parse import parse_qs, urlsplit
+from zoneinfo import ZoneInfo
 
 import pytest
 from fastapi.testclient import TestClient
 
 from backend import auth, mcp_tools
+from backend.database import SessionLocal
 from backend.main import app
+from backend.models import Todo
 from conftest import ADMIN
 
 CALLBACK = "https://claude.ai/api/mcp/auth_callback"
@@ -187,6 +190,74 @@ def test_the_tools_read_and_act(claude):
     assert row["name"] == "Site" and row["minutes"] == 60 and row["note"] == "Applied"
     refused = rpc(claude, token, "tools/call", {"name": "log_session", "arguments": {"id": project, "start": f"{day}T17:00:00Z", "end": f"{day}T16:00:00Z"}})
     assert refused.json()["result"]["isError"]
+
+
+def set_completed(todo_id, at):
+    """Put a to-do's completion at a chosen moment (None: ticked off before the date was saved)."""
+    with SessionLocal() as db:
+        todo = db.get(Todo, todo_id.removeprefix("todo:"))
+        todo.completed_at = at and at.astimezone(timezone.utc).replace(tzinfo=None)
+        db.commit()
+
+
+def test_completed_items_say_what_and_where(claude):
+    _, tokens = connect(claude)
+    token = tokens["access_token"]
+    claude.post("/api/auth/login", json=ADMIN)
+    project = "project:" + claude.post("/api/projects", json={"name": "Site"}).json()["id"]
+
+    todo = call(claude, token, "add_todo", text="Write copy", project_id=project)["id"]
+    subtodo = call(claude, token, "add_todo", text="Headline", project_id=project, parent_id=todo)["id"]
+    task = call(claude, token, "add_todo", text="Call the bank")["id"]
+    subtask = call(claude, token, "add_todo", text="Find the number", parent_id=task)["id"]
+    dropped = call(claude, token, "add_todo", text="Never mind")["id"]
+    call(claude, token, "add_todo", text="Still open")
+    claude.patch(f"/api/todos/{dropped.removeprefix('todo:')}", json={"cancelled": True})
+    for ticked in (subtodo, todo, subtask, task):
+        call(claude, token, "update_todo", todo_id=ticked, done=True)
+
+    items = {i["id"]: i for i in call(claude, token, "get_completed")["items"]}
+    assert set(items) == {todo, subtodo, task, subtask}
+    where = ("type", "project_id", "project", "parent_id", "parent")
+    assert [items[todo][k] for k in where] == ["to-do", project, "Site", None, None]
+    assert [items[subtodo][k] for k in where] == ["sub-to-do", project, "Site", todo, "Write copy"]
+    assert [items[task][k] for k in where] == ["task", None, None, None, None]
+    assert [items[subtask][k] for k in where] == ["sub-task", None, None, task, "Call the bank"]
+
+    call(claude, token, "update_todo", todo_id=task, done=False)
+    assert task not in [i["id"] for i in call(claude, token, "get_completed")["items"]]
+
+    # A project that is finished or put away keeps what was done on it
+    key = project.removeprefix("project:")
+    finished = next(s["id"] for s in claude.get("/api/statuses").json() if s["is_done"])
+    assert claude.patch(f"/api/projects/{key}", json={"status_id": finished}).status_code == 200
+    assert todo in [i["id"] for i in call(claude, token, "get_completed")["items"]]
+    assert claude.post(f"/api/projects/{key}/archive").status_code == 200
+    assert todo in [i["id"] for i in call(claude, token, "get_completed")["items"]]
+
+
+def test_completed_items_by_local_day(claude):
+    _, tokens = connect(claude)  # America/Mexico_City
+    token = tokens["access_token"]
+    midnight = datetime.now(ZoneInfo("America/Mexico_City")).replace(hour=0, minute=0, second=0, microsecond=0)
+    start = midnight - timedelta(days=6)
+
+    ids = {}
+    for name, at in [("first", start), ("before", start - timedelta(minutes=1)), ("latest", midnight), ("old", None)]:
+        ids[name] = call(claude, token, "add_todo", text=name)["id"]
+        call(claude, token, "update_todo", todo_id=ids[name], done=True)
+        set_completed(ids[name], at)
+
+    week = call(claude, token, "get_completed")
+    assert week["since"] == start.strftime("%Y-%m-%d")
+    assert [(i["text"], i["completed_at"]) for i in week["items"]] == [
+        ("latest", f"{midnight:%Y-%m-%d} 00:00"), ("first", f"{start:%Y-%m-%d} 00:00"),
+    ]
+    assert [i["text"] for i in call(claude, token, "get_completed", days=8)["items"]] == ["latest", "first", "before"]
+    flagged = call(claude, token, "get_completed", days=1, include_unknown=True)["items"]
+    assert [(i["text"], i["completed_at"]) for i in flagged] == [
+        ("latest", f"{midnight:%Y-%m-%d} 00:00"), ("old", "unknown"),
+    ]
 
 
 def test_each_person_reaches_only_their_own(claude, make_user):

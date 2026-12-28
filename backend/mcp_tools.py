@@ -47,6 +47,10 @@ class Tracker:
     def local(self, text: str) -> str:
         return _when(text).astimezone(self.tz).strftime("%Y-%m-%d %H:%M")
 
+    def since(self, days: int) -> datetime:
+        """The start of a window of `days` days that ends today: local midnight."""
+        return (self.now() - timedelta(days=days - 1)).replace(hour=0, minute=0, second=0, microsecond=0)
+
     def request(self, method: str, path: str, **kwargs):
         response = self.http.request(method, f"/api{path}", **kwargs)
         if response.is_error:
@@ -153,7 +157,7 @@ class Tracker:
         }
 
     def time_log(self, days: int) -> dict:
-        since = (self.now() - timedelta(days=days - 1)).replace(hour=0, minute=0, second=0, microsecond=0)
+        since = self.since(days)
         projects = {p["id"]: p["name"] for p in self.get("/projects")}
         todos = {t["id"]: t["text"] for t in self.get("/todos")}
         rows, totals = [], {}
@@ -171,6 +175,33 @@ class Tracker:
                 "note": s["note"],
             })
         return {"since": since.strftime("%Y-%m-%d"), "minutesByName": totals, "sessions": rows}
+
+    def completed(self, days: int, include_unknown: bool = False) -> dict:
+        since = self.since(days)
+        projects = {p["id"]: p["name"] for p in self.get("/projects")}  # finished and archived ones too
+        todos = self.get("/todos")
+        texts = {t["id"]: t["text"] for t in todos}
+        # A cancelled to-do is closed (done), but was never completed
+        done = [t for t in todos if t["done"] and not t["cancelled_at"]]
+        dated = [t for t in done if t["completed_at"] and _when(t["completed_at"]) >= since]
+        dated.sort(key=lambda t: _when(t["completed_at"]), reverse=True)
+        # Ticked off before the date was saved: when isn't known, so no window applies to them
+        undated = [t for t in done if not t["completed_at"]] if include_unknown else []
+
+        def row(todo: dict) -> dict:
+            project, parent = todo["project_id"], todo["parent_id"]
+            return {
+                "id": f"todo:{todo['id']}",
+                "text": todo["text"],
+                "completed_at": self.local(todo["completed_at"]) if todo["completed_at"] else "unknown",
+                "type": ("sub-" if parent else "") + ("to-do" if project else "task"),
+                "project_id": f"project:{project}" if project else None,
+                "project": projects.get(project),
+                "parent_id": f"todo:{parent}" if parent else None,
+                "parent": texts.get(parent),
+            }
+
+        return {"since": since.strftime("%Y-%m-%d"), "items": [row(t) for t in dated + undated]}
 
     # ── Changing ─────────────────────────────────────────────────────────────
 
@@ -205,6 +236,15 @@ def get_overview() -> dict:
 def get_time_log(days: int = 7) -> dict:
     """Time logged over the last `days` days (today included): totals per name and each session."""
     return current.get().time_log(max(1, min(days, 366)))
+
+
+@mcp.tool(annotations=READS)
+def get_completed(days: int = 7, include_unknown: bool = False) -> dict:
+    """What was ticked off over the last `days` days (today included), newest first: to-dos, tasks and their subs,
+    with the local date and time, finished and archived projects' too. Cancelled ones are not completed, so they are
+    left out. `include_unknown` adds every item ticked off before dates were saved (whatever `days` is), with
+    completed_at "unknown"."""
+    return current.get().completed(max(1, min(days, 366)), include_unknown)
 
 
 @mcp.tool(annotations=CHANGES)

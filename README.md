@@ -139,7 +139,7 @@ The deployed site is also an MCP server, so Claude on the web, the desktop or a 
    `https://<your site>/api/mcp`.
 2. Press **Connect**, sign in with your tracker email and password, and allow it.
 
-It can read your projects, to-dos, habits, plan and time log; add, rename and tick to-dos; start and stop the
+It can read your projects, to-dos (open and completed), habits, plan and time log; add, rename and tick to-dos; start and stop the
 timer; log an in-app habit; and arrange "Next up". It has no delete tools: the only thing it can take away is an
 entry on "Next up". What it reads is sent to Claude.
 
