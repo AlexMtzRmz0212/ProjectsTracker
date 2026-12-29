@@ -110,7 +110,8 @@ export default function Tracker({ api, demo = false, user, onSignOut, signOutLab
     [startTimer]
   );
   const pomodoro = usePomodoro({
-    running: t.running, startTimer: resumeTimer, stopTimer: t.stopTimer, onFocusDone: t.addPomodoro, scope: demo ? "demo" : "app",
+    running: t.running, startTimer: resumeTimer, stopTimer: t.stopTimer, endTimer: t.endTimerAt, onFocusDone: t.addPomodoro,
+    ready: t.status === "ready", scope: demo ? "demo" : "app",
   });
   // A timer or pomodoro left running asks every hour whether anyone is still working; with no answer it stops, ending
   // at the moment it asked. Open items and to-dos marked as being worked on are meant to run for days, and never ask.
@@ -121,7 +122,7 @@ export default function Tracker({ api, demo = false, user, onSignOut, signOutLab
     onStop: async ({ at, timer, pomodoro: pomodoroGoing }) => {
       const end = new Date(at);
       if (pomodoroGoing) pomodoro.dismiss(at);
-      if (timer && t.running) await t.updateSession(t.running.id, { end });
+      if (timer && t.running) await t.endTimerAt(t.running.id, end);
       t.notify({ tone: "info", text: __("Stopped at {time}: nobody answered “still working?”", { time: fmtTime(end) }) });
     },
   });

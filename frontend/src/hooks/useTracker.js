@@ -231,6 +231,27 @@ export function useTracker(api = realApi) {
     [api, attempt, refreshProjects]
   );
 
+  /** End the timer `id` at `end`, a moment already gone by. The server is asked what is running, as what is shown
+   *  may be stale (a phone that was put down): a timer already stopped or replaced is left alone. Resolves to the
+   *  session as ended, null if there was nothing to end, or undefined if the server couldn't be reached. */
+  const endTimerAt = useCallback(
+    async (id, end) => {
+      let ended;
+      await attempt(async () => {
+        const current = await api.getTimer();
+        if (current?.id !== id) {
+          ended = null;
+        } else {
+          ended = await api.updateSession(id, { end });
+          setSessions((prev) => mergeSessions(prev, [ended]));
+        }
+        load();
+      });
+      return ended;
+    },
+    [api, attempt, load]
+  );
+
   // ── Pomodoros ──────────────────────────────────────────────────────────────
 
   /** Save a finished focus ({ start, end }). The pomodoro hook calls this when a countdown runs out. */
@@ -614,6 +635,7 @@ export function useTracker(api = realApi) {
     ensureRange,
     startTimer,
     stopTimer,
+    endTimerAt,
     addSession,
     updateSession,
     deleteSession,

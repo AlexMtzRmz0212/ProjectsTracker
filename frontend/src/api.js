@@ -166,6 +166,11 @@ export const api = {
     parseSession(await fetchApi(`/sessions/${id}`, json("PATCH", serializeSession(data)))),
   deleteSession: (id) => fetchApi(`/sessions/${id}`, { method: "DELETE" }),
 
+  /** The running session, or null. */
+  getTimer: async () => {
+    const s = await fetchApi("/timer");
+    return s && parseSession(s);
+  },
   /** Start the timer on a project or a task; on a project, `todoId` names the to-do being timed. */
   startTimer: async (subjectId, todoId = null) =>
     parseSession(await fetchApi("/timer/start", json("POST", subjectFields(subjectId, todoId)))),

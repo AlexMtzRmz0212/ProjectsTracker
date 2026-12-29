@@ -28,6 +28,9 @@ function loadConfirmed() {
  * time logged ends there, not hours later. Everything compares timestamps, so a reload, a throttled background tab or
  * a laptop that was asleep still lands where it should: one that wakes up long past the deadline stops it at once.
  *
+ * A focus or break whose countdown has run out is the pomodoro's to wrap up (it saves it, and ends its timer at
+ * that moment), so nothing is asked or stopped until it has.
+ *
  * Open items and a to-do marked as being worked on are meant to run for days: they never ask. A paused pomodoro,
  * and a break waiting to be started, aren't running either. `enabled` is off in the demo.
  *
@@ -37,7 +40,8 @@ function loadConfirmed() {
 export function useStillWorking({ enabled = true, running, pomodoro, onStop }) {
   const timerOn = Boolean(running);
   const pomodoroOn = pomodoro.phase === "focus" || pomodoro.phase === "break";
-  const active = enabled && (timerOn || pomodoroOn);
+  const settling = pomodoro.ending || (pomodoroOn && pomodoro.until <= Date.now());
+  const active = enabled && !settling && (timerOn || pomodoroOn);
   const now = useNow(active);
   const [confirmed, setConfirmed] = useState(loadConfirmed);
 

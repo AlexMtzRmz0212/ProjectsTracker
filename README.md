@@ -61,7 +61,9 @@ with the time you worked, and a year-long activity heatmap.
   the counts. When a break starts (the focus ending with auto-break, *Break now*, or *Start break*), a running project
   timer is paused for the break: its time so far is saved and it shows as paused beside the break.
   Pausing the focus pauses a running project timer the same way, and *Resume* starts it back up.
-  Pressing *Focus* again starts it back up, with its clock carrying on from where it was. Stopping
+  Pressing *Focus* again starts it back up, with its clock carrying on from where it was. If a focus ends
+  while the app is asleep or closed, the project timer that was running with it is ended at that moment
+  when you next open the app. Stopping
   the break, or starting a timer by hand during it, leaves the project stopped. Lengths, the long
   break interval, auto-start and the chime are set in a top peek: its tab hangs from the top edge of the
   window right above the pomodoro chip (or the full screen's countdown), and clicking or pulling

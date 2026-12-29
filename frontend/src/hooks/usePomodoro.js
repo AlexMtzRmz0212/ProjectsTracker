@@ -13,7 +13,7 @@ const CYCLE_KEY = "pt-pomodoro-cycle";
 // A set of pomodoros carries on only while they follow each other: more than this after the last one
 // finished, the count starts again from 1 (yesterday's 2/4 is not tomorrow's)
 const SET_GAP = 60 * 60_000;
-const IDLE = { lastDoneAt: 0, done: 0, phase: "idle", kind: "short", until: 0, left: 0, startedAt: 0, pausedAt: 0, held: null, carry: 0, carryId: null, focusFor: null, confirmedAt: 0 };
+const IDLE = { lastDoneAt: 0, done: 0, phase: "idle", kind: "short", until: 0, left: 0, startedAt: 0, pausedAt: 0, held: null, carry: 0, carryId: null, focusFor: null, confirmedAt: 0, timerId: null, owed: null };
 const PHASES = ["idle", "focus", "focusPaused", "breakWait", "break", "breakPaused", "ready"];
 
 const clamp = (n, [lo, hi]) => Math.min(hi, Math.max(lo, Math.round(n)));
@@ -40,12 +40,12 @@ function write(key, value) {
 function readCycle(key) {
   const saved = { ...IDLE, ...read(key) };
   if (!PHASES.includes(saved.phase)) return { ...IDLE, lastDoneAt: saved.lastDoneAt, done: saved.done };
-  const { lastDoneAt, done, phase, kind, until, left, startedAt, pausedAt, held, carry, carryId, confirmedAt } = saved;
+  const { lastDoneAt, done, phase, kind, until, left, startedAt, pausedAt, held, carry, carryId, confirmedAt, timerId, owed } = saved;
   // What a focus is for is a chore or a project, never both: a project is now only ever the one being timed, so one
   // saved with a project (an earlier version) is dropped. A chore typed as a plain tag in an earlier version is a chore label here
   const savedFor = saved.focusFor && !saved.focusFor.project_id ? saved.focusFor : null;
   const focusFor = savedFor ?? (saved.tag ? { project_id: null, todo_id: null, label: String(saved.tag) } : null);
-  return { lastDoneAt, done, phase, kind, until, left, startedAt, pausedAt, held, carry, carryId, focusFor, confirmedAt };
+  return { lastDoneAt, done, phase, kind, until, left, startedAt, pausedAt, held, carry, carryId, focusFor, confirmedAt, timerId, owed };
 }
 
 /** The count once the focus in `cycle` has run out: one more than before if it started within `SET_GAP` of the
@@ -113,6 +113,10 @@ function chime() {
  * timer is never paused, and there is no "Break now".
  * A focus and a break can both be paused.
  *
+ * A focus can run out with nobody here to see it (a phone that put the app to sleep, or closed it). With breaks on,
+ * the project timer that was running with it is then ended at the moment the focus ran out, not left counting:
+ * `endTimer(sessionId, at)` does it once the data is in (`ready`), and `ending` is true until it has.
+ *
  * What a focus is for is one or the other, never both: a project or task (the one being timed when the focus ends, so
  * starting its timer says it), or a chore or activity of no project's, a few words of the person's own, set with
  * `setFocusFor({ project_id: null, todo_id: null, label })`. A chore is only for that moment: it goes with the focus it
@@ -131,7 +135,7 @@ function chime() {
  * timestamp (`until`) while counting and seconds left (`left`) while paused, so a reload
  * picks up where it was. `scope` keeps the landing-page demo's cycle apart from the owner's.
  */
-export function usePomodoro({ running, startTimer, stopTimer, onFocusDone, scope = "app" }) {
+export function usePomodoro({ running, startTimer, stopTimer, endTimer, onFocusDone, ready = true, scope = "app" }) {
   const [settings, setSettingsState] = useState(readSettings);
   const cycleKey = `${CYCLE_KEY}-${scope}`;
   const [cycle, setCycleState] = useState(() => readCycle(cycleKey));
@@ -207,7 +211,7 @@ export function usePomodoro({ running, startTimer, stopTimer, onFocusDone, scope
   const beginFocus = useCallback((auto = false) => {
     const started = Date.now();
     setCycle((c) => ({
-      ...c, phase: "focus", left: 0, held: null, startedAt: started, until: started + settings.focus * 60_000,
+      ...c, phase: "focus", left: 0, held: null, timerId: null, startedAt: started, until: started + settings.focus * 60_000,
       ...(auto === true ? {} : { confirmedAt: started }),
     }));
   }, [settings.focus, setCycle]);
@@ -241,6 +245,13 @@ export function usePomodoro({ running, startTimer, stopTimer, onFocusDone, scope
     wasRunning.current = Boolean(running);
   }, [running, cycle.held, cycle.carry, setCycle]);
 
+  // Which timer is running with this focus: the one to end if the focus runs out unseen. Only one seen on this
+  // device while the focus was still counting, so a timer started since, or elsewhere, is never cut.
+  useEffect(() => {
+    if (phase !== "focus" || !running || Date.now() >= cycle.until || cycle.timerId === running.id) return;
+    setCycle((c) => ({ ...c, timerId: running.id }));
+  }, [phase, running, cycle.until, cycle.timerId, setCycle]);
+
   // Focus is up: count it, stop the project timer, then break
   const finished = useRef(null);
   useEffect(() => {
@@ -263,20 +274,51 @@ export function usePomodoro({ running, startTimer, stopTimer, onFocusDone, scope
       });
       return;
     }
-    // A focus that ran out while nobody was here leaves a project timer alone: it may have been started since
-    if (fresh) holdRunning.current();
+    // Seen as it ran out, the running timer is paused now. Unseen, its own timer is ended back then (below)
+    const seen = fresh && Boolean(running);
+    if (seen) holdRunning.current();
     setCycle((c) => {
       const done = countFinished(c);
       const long = done % settings.longEvery === 0;
       const mins = long ? settings.longBreak : settings.shortBreak;
       return {
         ...c, lastDoneAt: c.until, done, kind: long ? "long" : "short", left: 0,
+        owed: !seen && c.timerId ? { id: c.timerId, at: c.until } : c.owed,
         // A focus that ran out while nobody was here doesn't start its break now, hours later
         phase: settings.autoBreak && fresh ? "break" : "breakWait",
         until: settings.autoBreak && fresh ? Date.now() + mins * 60_000 : 0,
       };
     });
-  }, [phase, focusRemaining, cycle.until, cycle.startedAt, setCycle, settings]);
+  }, [phase, focusRemaining, cycle.until, cycle.startedAt, setCycle, settings, running]);
+
+  // End the timer of a focus that ran out unseen, and hold its project for the break, as if it had been seen.
+  // It stays owed (saved with the cycle) until the server has been reached.
+  const ending = useRef(false);
+  const [retries, setRetries] = useState(0);
+  useEffect(() => {
+    const owed = cycle.owed;
+    if (!owed || !ready || ending.current) return;
+    ending.current = true;
+    endTimer(owed.id, new Date(owed.at)).then((ended) => {
+      if (ended === undefined) {
+        setTimeout(() => {
+          ending.current = false;
+          setRetries((n) => n + 1);
+        }, 10_000);
+        return;
+      }
+      ending.current = false;
+      if (ended) heldSession.current = ended.id;
+      setCycle((c) => {
+        const next = { ...c, owed: c.owed?.at === owed.at ? null : c.owed }; // a later one stays owed
+        // Too late to hold it if the break is no longer waiting (the set lapsed, or it was stopped)
+        if (!ended || c.lastDoneAt !== owed.at || (c.phase !== "breakWait" && c.phase !== "break")) return next;
+        const id = ended.project_id;
+        const shown = (c.carryId === id ? c.carry : 0) + sessionSeconds(ended, ended.end);
+        return { ...next, held: id, carry: Math.round(shown), carryId: id };
+      });
+    });
+  }, [cycle.owed, ready, retries, endTimer, setCycle]);
 
   // Break is up: start the next focus, or wait to be asked. A break that ran out
   // while nobody was here (a reload, a closed laptop) never auto-starts.
@@ -383,6 +425,9 @@ export function usePomodoro({ running, startTimer, stopTimer, onFocusDone, scope
     setSettings,
     resetSettings,
     phase,
+    // When the focus or break now counting down runs out (ms)
+    until: cycle.until,
+    ending: Boolean(cycle.owed),
     breakKind: cycle.kind,
     // The project paused for the break, and the time its clock showed when it was
     heldProjectId: cycle.held,

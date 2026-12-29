@@ -512,6 +512,11 @@ export function createDemoApi() {
       return null;
     },
 
+    getTimer: async () => {
+      const current = running();
+      return current ? { ...current } : null;
+    },
+
     startTimer: async (projectId, todoId = null) => {
       subject(projectId);
       if (todoId && todo(todoId).project_id !== projectId) throw httpError(422, "That to-do belongs to another project");
